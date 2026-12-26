@@ -105,21 +105,21 @@ class Utf8StabilityTests(unittest.TestCase):
                 self.addCleanup(session.close)
                 self.assertEqual(actual, expected)
 
-    def test_byte_at_a_time_reply_reaches_existing_operator_exports(self):
+    def test_byte_at_a_time_reply_is_masked_in_operator_exports(self):
         expected = 'wips server ip : 192.0.2.99\r\nwips nat : 1\r\nwips sharedkey : KEY가123\r\n'
         session, response = read_chunks([bytes([b]) for b in expected.encode('utf-8')])
         self.addCleanup(session.close)
         runner = Runner(config(), lambda *_: None, lambda *_: True, threading.Event())
         result = Result('2026-11-11T00:00:00+09:00', '192.0.2.11', '조회완료', mode='inspect')
         runner._capture_summary(result, response, 'inspect')
-        self.assertIn('KEY가123', result.summary_before)
+        self.assertNotIn('KEY가123', result.summary_before)
         with tempfile.TemporaryDirectory() as directory:
             bundle = write_report_bundle(directory, [result])
             txts = export_ap_txts(directory, [result])
             export_results(Path(directory) / 'direct.csv', [result])
             for path in (bundle / 'report.html', bundle / 'results.csv',
                          txts / 'details/192.0.2.11.txt', Path(directory) / 'direct.csv'):
-                self.assertIn('KEY가123', path.read_text('utf-8-sig'))
+                self.assertNotIn('KEY가123', path.read_text('utf-8-sig'))
 
     def test_invalid_bytes_keep_existing_replacement_policy(self):
         wire = b'left\xffright\xe1A\r\n'
@@ -250,7 +250,7 @@ class CsvPreservationTests(unittest.TestCase):
             self.assertEqual(target.read_bytes(), b'previous')
             self.assertEqual([p.name for p in Path(directory).iterdir()], ['existing.csv'])
 
-    def test_success_csv_bytes_and_field_order_remain_identical(self):
+    def test_csv_preserves_bom_field_order_and_formula_escaping_with_masked_summary(self):
         from dataclasses import fields
         from wec_wips.core import _safe_cell
         result = self.sample()
@@ -258,7 +258,10 @@ class CsvPreservationTests(unittest.TestCase):
         expected = io.StringIO(newline='')
         writer = csv.DictWriter(expected, fieldnames=names)
         writer.writeheader()
-        writer.writerow({name: _safe_cell(getattr(result, name)) for name in names})
+        cells = {name: _safe_cell(getattr(result, name)) for name in names}
+        cells['summary_before'] = ('wips sharedkey : [MASKED]\n'
+                                   '※ 인식한 조회 항목만 표시합니다. 공유키·원문·미인식 항목은 저장하지 않습니다.')
+        writer.writerow(cells)
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / 'result.csv'
             export_results(target, [result])

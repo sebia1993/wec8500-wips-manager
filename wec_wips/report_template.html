@@ -64,13 +64,13 @@
     <div class="pagination"><span id="pageInfo" class="page-info"></span><div class="page-controls"><button id="prevPage" type="button" class="pager-button">이전</button><span id="pageLabel" class="page-label">1 / 1 페이지</span><button id="nextPage" type="button" class="pager-button">다음</button></div></div>
   </section>
   <p class="legend">서버 IP 일치는 설정 주소의 비교 결과입니다. <strong>부분확인·검증불일치</strong>는 키 또는 NAT 등 추가 항목을 확인해야 합니다. 판정 없음에는 목표 IP 없는 사전 조회가 포함됩니다.</p>
-  <div class="footnote"><p>이 보고서는 WIPS 서버 연결·인증 상태를 판정하지 않습니다. 조회 시각은 유효한 WIPS 서버 IP를 읽은 시각입니다. 작업 시작 시각은 AP 상세에서 확인할 수 있습니다.</p><p>장비가 반환한 WIPS 공유키가 포함됩니다. 로그인 비밀번호·장비 응답 원문은 포함하지 않습니다.</p></div>
+  <div class="footnote"><p>이 보고서는 WIPS 서버 연결·인증 상태를 판정하지 않습니다. 조회 시각은 유효한 WIPS 서버 IP를 읽은 시각입니다. 작업 시작 시각은 AP 상세에서 확인할 수 있습니다.</p><p>WIPS 공유키는 마스킹됩니다. 로그인 비밀번호·장비 응답 원문은 포함하지 않습니다.</p></div>
   <div class="footer-mark">WEC8500 WIPS Manager · 회사 내부 보관용</div>
   <noscript><p class="error-panel show">이 보고서는 검색·상세 표시를 위해 브라우저의 JavaScript가 필요합니다. 함께 저장된 results.csv에서도 AP별 결과를 확인할 수 있습니다.</p></noscript>
 </main>
 <dialog id="detailDialog" aria-labelledby="detailTitle" aria-describedby="detailSubtitle">
   <div class="dialog-head"><div><h2 id="detailTitle">AP 상세</h2><p id="detailSubtitle">AP별 설정과 처리 결과</p></div><button id="closeDetail" class="close-button" type="button" aria-label="상세 창 닫기">×</button></div>
-  <div class="dialog-body"><dl id="detailGrid" class="detail-grid"></dl><p id="detailMessage" class="detail-message"></p><div class="summaries"><section class="summary-block"><h3>최초 조회</h3><pre id="summaryBefore"></pre></section><section class="summary-block"><h3>변경 후 / 복구 재조회</h3><pre id="summaryAfter"></pre></section></div><p class="dialog-note">show config wips summary에서 확인한 항목만 정리했습니다. WIPS 공유키는 장비가 반환한 값으로 표시합니다. 장비가 가린 값은 복원할 수 없으며, 알 수 없는 원문 항목은 저장하지 않습니다. 호스트명이 AP 프롬프트에서 확인된 경우 시스템 설정 이름과 다를 수 있습니다.</p></div>
+  <div class="dialog-body"><dl id="detailGrid" class="detail-grid"></dl><p id="detailMessage" class="detail-message"></p><div class="summaries"><section class="summary-block"><h3>최초 조회</h3><pre id="summaryBefore"></pre></section><section class="summary-block"><h3>변경 후 / 복구 재조회</h3><pre id="summaryAfter"></pre></section></div><p class="dialog-note">show config wips summary에서 확인한 항목만 정리했습니다. WIPS 공유키는 마스킹하며, 알 수 없는 원문 항목은 저장하지 않습니다. 호스트명이 AP 프롬프트에서 확인된 경우 시스템 설정 이름과 다를 수 있습니다.</p></div>
   <div class="dialog-actions"><button id="downloadDetailTxt" type="button" class="primary">이 AP TXT 저장</button><button id="closeDetailBottom" type="button">닫기</button></div>
 </dialog>
 <script id="report-data" type="application/json">__REPORT_DATA__</script>
@@ -151,7 +151,7 @@ function closeDetail(){if($('detailDialog').open)$('detailDialog').close();}
 function txtFor(row){
  const lines=['WEC8500 WIPS Manager — AP 상세 결과','',...formatDetails(row).map(([label,value])=>label+': '+valueOrDash(value))];
  if(row.attention===true)lines.push('추가 확인: 필요');
- lines.push('','처리 설명: '+(text(row.message)||'—'),'','[최초 조회]',text(row.summary_before)||'기록 없음','','[변경 후 / 복구 재조회]',text(row.summary_after)||'기록 없음','','※ WIPS 공유키는 장비가 반환한 값입니다. 장비가 가린 값은 복원할 수 없습니다. 로그인 정보·장비 응답 원문은 제외합니다.','※ 설정값 확인 결과이며 WIPS 서버 연결·인증 상태 판정이 아닙니다.');
+ lines.push('','처리 설명: '+(text(row.message)||'—'),'','[최초 조회]',text(row.summary_before)||'기록 없음','','[변경 후 / 복구 재조회]',text(row.summary_after)||'기록 없음','','※ WIPS 공유키는 마스킹됩니다. 로그인 정보·장비 응답 원문은 제외합니다.','※ 설정값 확인 결과이며 WIPS 서버 연결·인증 상태 판정이 아닙니다.');
  return lines.join('\r\n');
 }
 function saveFile(filename,content,type){
@@ -161,7 +161,7 @@ function saveFile(filename,content,type){
 function safeName(value){return text(value).replace(/[^A-Za-z0-9_.-]/g,'_').slice(0,80)||'unknown';}
 function csvCell(value){let val=text(value);if(/^[=+@\-\t\r\n]/.test(val))val="'"+val;return '"'+val.replace(/"/g,'""')+'"';}
 $('downloadCsv').addEventListener('click',()=>{const lines=[csvFields.map(csvCell).join(',')];for(const row of filtered)lines.push(csvFields.map(key=>csvCell(row[key])).join(','));saveFile('wips_filtered_results.csv',lines.join('\r\n'),'text/csv');});
-$('downloadSelectedTxt').addEventListener('click',()=>{const chosen=rows.filter(row=>selected.has(row._id));if(!chosen.length)return;const heading='WIPS AP 선택 결과 — '+chosen.length+'개\r\n장비가 반환한 WIPS 공유키 포함 · 로그인 비밀번호·장비 원문 제외\r\n';saveFile('wips_selected_APs.txt',heading+'\r\n'+chosen.map(txtFor).join('\r\n\r\n'+'='.repeat(64)+'\r\n\r\n'),'text/plain');});
+$('downloadSelectedTxt').addEventListener('click',()=>{const chosen=rows.filter(row=>selected.has(row._id));if(!chosen.length)return;const heading='WIPS AP 선택 결과 — '+chosen.length+'개\r\nWIPS 공유키 마스킹 · 로그인 비밀번호·장비 원문 제외\r\n';saveFile('wips_selected_APs.txt',heading+'\r\n'+chosen.map(txtFor).join('\r\n\r\n'+'='.repeat(64)+'\r\n\r\n'),'text/plain');});
 $('downloadDetailTxt').addEventListener('click',()=>{if(activeDetail)saveFile('AP_'+safeName(activeDetail.ap_ip)+'.txt',txtFor(activeDetail),'text/plain');});
 $('clearSelection').addEventListener('click',()=>{selected.clear();refresh();});
 $('selectPage').addEventListener('change',()=>{for(const row of currentPageRows()){if($('selectPage').checked)selected.add(row._id);else selected.delete(row._id);}refresh();});

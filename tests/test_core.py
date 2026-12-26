@@ -184,7 +184,7 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(results[0].status, '실패')
         self.assertNotIn('NewSecret', repr(self.events))
 
-    def test_operator_csv_contains_returned_keys_but_no_login_credentials(self):
+    def test_operator_csv_masks_returned_keys_and_omits_login_credentials(self):
         results = self.run_job([summary(), '', summary('198.51.100.10','2','NewSecret')])
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder)/'result.csv'
@@ -193,7 +193,7 @@ class CoreTests(unittest.TestCase):
             for secret in ('APSecret','ControlSecret'):
                 self.assertNotIn(secret, data)
             for key in ('OldSecret', 'NewSecret'):
-                self.assertIn(key, data)
+                self.assertNotIn(key, data)
                 self.assertNotIn(key, repr(self.events))
             self.assertEqual(len(list(csv.DictReader(io.StringIO(data)))), 1)
 
@@ -312,7 +312,7 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(results[0].target_ip, '198.51.100.10')
         self.assertEqual(ScriptedSession.commands, [core.SUMMARY_COMMAND])
 
-    def test_verify_ip_demo_export_has_comparison_returned_key_but_no_login_secrets(self):
+    def test_verify_ip_demo_export_has_comparison_and_no_secrets(self):
         runner = core.Runner(config(demo=True, shared_key='', server_ip='192.0.2.200'),
                              lambda *a: None, lambda *a: False, self.stop)
         results = runner.run('verify_ip')
@@ -325,7 +325,7 @@ class CoreTests(unittest.TestCase):
             row = next(csv.DictReader(io.StringIO(data)))
             self.assertEqual(row['target_ip'], '192.0.2.200')
             self.assertEqual(row['ip_check'], '일치')
-            self.assertIn('wips sharedkey : DemoOldKey', row['summary_before'])
+            self.assertIn('wips sharedkey : [MASKED]', row['summary_before'])
             for secret in ('APSecret','ControlSecret'):
                 self.assertNotIn(secret, data)
 
@@ -503,7 +503,7 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(result.error_code, 'CLI_REJECTED')
         self.assertEqual(len(self.sessions), 1)
 
-    def test_recovery_repr_excludes_keys_and_operator_csv_retains_returned_keys(self):
+    def test_recovery_repr_excludes_keys_and_operator_csv_masks_returned_keys(self):
         result = self.run_script([
             {'replies': [summary(), self.transient()]},
             {'replies': [summary('198.51.100.10', '2', 'NewSecret')]},
@@ -522,7 +522,7 @@ class RecoveryTests(unittest.TestCase):
         for password in ('APSecret', 'ControlSecret'):
             self.assertNotIn(password, text)
         for key in ('OldSecret', 'NewSecret'):
-            self.assertIn(key, text)
+            self.assertNotIn(key, text)
 
     def test_invalid_recovery_options_rejected_before_work(self):
         cfg = config()
@@ -619,8 +619,8 @@ class RecoveryTests(unittest.TestCase):
         self.assertIn('198.51.100.10', result.summary_after)
         self.assertEqual(result.ip_check, '일치')
         self.assertEqual(len(self.writes()), 1)
-        self.assertIn('wips sharedkey : OldSecret', result.summary_before)
-        self.assertIn('wips sharedkey : ********', result.summary_after)
+        self.assertIn('wips sharedkey : [MASKED]', result.summary_before)
+        self.assertIn('wips sharedkey : [MASKED]', result.summary_after)
 
     def test_inspect_recovery_refreshes_summary_and_has_no_target_comparison(self):
         result = self.run_script([
@@ -687,7 +687,7 @@ class ReportCaptureTests(unittest.TestCase):
         self.assertNotIn('WIPS_SECRET_MODE', core.safe_summary_text(text))
         self.assertNotIn('WIPS_SENSOR_MODE', core.safe_summary_text(summary(), ('SENSOR',)))
 
-    def test_apply_captures_returned_keys_without_extra_commands_or_login_exports(self):
+    def test_apply_masks_returned_keys_without_extra_commands(self):
         result = self.run_job([summary(), '', summary('198.51.100.10', '2', 'NewSecret')])[0]
         self.assertEqual(result.status, '변경확인')
         self.assertEqual(result.target_ip, '198.51.100.10')
@@ -704,14 +704,14 @@ class ReportCaptureTests(unittest.TestCase):
         for password in ('ControlSecret', 'APSecret'):
             self.assertNotIn(password, exported)
         for key in ('OldSecret', 'NewSecret'):
-            self.assertIn(key, exported)
+            self.assertNotIn(key, exported)
 
     def test_verify_ip_ignores_bad_nat_but_preserves_safe_detail_and_uses_one_show(self):
         result=self.run_job([summary('198.51.100.10', 'unsupported', 'OldSecret')],mode='verify_ip',shared_key='')[0]
         self.assertEqual(result.status,'IP일치')
         self.assertIn('198.51.100.10',result.summary_before)
         self.assertNotIn('unsupported',result.summary_before)
-        self.assertIn('wips sharedkey : OldSecret',result.summary_before)
+        self.assertIn('wips sharedkey : [MASKED]',result.summary_before)
         self.assertEqual(ScriptedSession.commands,[core.SUMMARY_COMMAND])
 
     def test_ip_match_is_independent_of_full_verification_and_unknown_write_clears_it(self):
@@ -824,12 +824,12 @@ class SharedKeyDisplayTests(unittest.TestCase):
         self.assertIn('wips sharedkey : [UNAVAILABLE]',text)
         self.assertNotIn('First',text);self.assertNotIn('Second',text)
 
-    def test_inspect_and_verify_capture_device_key_without_target_fallback(self):
+    def test_inspect_and_verify_mask_device_key_without_target_fallback(self):
         for mode in ('inspect','verify_ip'):
             self.setUp()
             raw='login: ControlSecret\nPassword: APSecret\n'+summary(key='DeviceOldKey')
             result=self.run_job([raw],mode=mode)[0]
-            self.assertIn('wips sharedkey : DeviceOldKey',result.summary_before)
+            self.assertIn('wips sharedkey : [MASKED]',result.summary_before)
             for forbidden in ('ControlSecret','APSecret','NewSecret','login:', 'Password:'):
                 self.assertNotIn(forbidden,result.summary_before)
             self.assertNotIn('DeviceOldKey',repr(result)+repr(self.events))
@@ -839,15 +839,15 @@ class SharedKeyDisplayTests(unittest.TestCase):
         self.assertNotIn('NewSecret',result.summary_before)
         self.assertNotIn('wips sharedkey',result.summary_before)
 
-    def test_device_mask_is_shown_and_not_claimed_verified(self):
+    def test_device_mask_is_normalized_and_not_claimed_verified(self):
         for mask in ('********', '[MASKED]', '<hidden>'):
             with self.subTest(mask=mask):
                 self.setUp()
                 result=self.run_job([summary(key='OldKey'),'',summary('198.51.100.10','2',mask)])[0]
                 self.assertEqual(result.status,'부분확인')
                 self.assertEqual(result.key_check,'확인불가')
-                self.assertIn('wips sharedkey : OldKey',result.summary_before)
-                self.assertIn('wips sharedkey : '+mask,result.summary_after)
+                self.assertIn('wips sharedkey : [MASKED]',result.summary_before)
+                self.assertIn('wips sharedkey : [MASKED]',result.summary_after)
                 self.assertNotIn('NewSecret',result.summary_after)
 
 
