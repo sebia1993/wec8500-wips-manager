@@ -85,14 +85,14 @@ class ReportTests(unittest.TestCase):
                 exporter.assert_called_once()
             self.assertEqual([p.name for p in Path(d).iterdir()],['keep.txt'])
 
-    def test_text_keeps_requested_shared_key_but_excludes_unknown_raw(self):
+    def test_text_masks_requested_shared_key_but_excludes_unknown_raw(self):
         from wec_wips.reports import export_ap_txt
         row=result(summary_before='banner NEVER_BANNER\nconfig wips server 198.51.100.20 NEVER_ECHO\nwips server ip : 198.51.100.20\nwips sharedkey : SYNTHETIC_WIPS_KEY\nunknown: NEVER_UNKNOWN')
         with tempfile.TemporaryDirectory() as d:
             target=Path(d)/'detail.txt';export_ap_txt(target,row)
             text=target.read_text('utf-8-sig')
             self.assertIn('198.51.100.20',text)
-            self.assertIn('SYNTHETIC_WIPS_KEY',text)
+            self.assertNotIn('SYNTHETIC_WIPS_KEY',text)
             for secret in ('NEVER_BANNER','NEVER_ECHO','NEVER_UNKNOWN'):
                 self.assertNotIn(secret,text)
             self.assertTrue(target.read_bytes().startswith(b'\xef\xbb\xbf'))
@@ -187,7 +187,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(rows[0]['hostname'],'미처리-AP')
         self.assertEqual(rows[0]['category'],'unexecuted')
 
-    def test_device_shared_key_exported_in_html_csv_and_both_txt_paths(self):
+    def test_device_shared_key_masked_in_html_csv_and_both_txt_paths(self):
         from wec_wips.reports import write_report_bundle, export_ap_txt, export_ap_txts
         key='Demo<key>&"' + "'" + '2026'
         row=result(summary_before=f'wips server ip : 198.51.100.20\nwips sharedkey : {key}')
@@ -195,23 +195,54 @@ class ReportTests(unittest.TestCase):
             folder=write_report_bundle(d,[row])
             document=(folder/'report.html').read_text('utf-8')
             data=payload(document)
-            self.assertIn(key,data['rows'][0]['summary_before'])
+            self.assertNotIn(key,data['rows'][0]['summary_before'])
             self.assertEqual(data['version'],'1.5.1')
             self.assertNotIn('<key>',document)
             with (folder/'results.csv').open(encoding='utf-8-sig') as f: csvrow=next(csv.DictReader(f))
-            self.assertIn(key,csvrow['summary_before'])
+            self.assertNotIn(key,csvrow['summary_before'])
             single=folder/'single.txt';export_ap_txt(single,row)
-            self.assertIn(key,single.read_text('utf-8-sig'))
+            self.assertNotIn(key,single.read_text('utf-8-sig'))
             selected=export_ap_txts(d,[row])
-            self.assertIn(key,(selected/'details'/'192.0.2.10.txt').read_text('utf-8-sig'))
+            self.assertNotIn(key,(selected/'details'/'192.0.2.10.txt').read_text('utf-8-sig'))
             self.assertNotIn('공유키 제외',single.read_text('utf-8-sig'))
+
+    def test_legacy_result_masked_at_every_output_boundary(self):
+        from wec_wips.core import export_results
+        from wec_wips.gui import WipsApp
+        from wec_wips.reports import export_ap_txt, export_ap_txts, write_report_bundle
+        from types import SimpleNamespace
+        before = 'wips server ip : 198.51.100.20\nwips sharedkey : SyntheticPreviousKey'
+        after = 'wips server ip : 198.51.100.21\nWIPS SHAREDKEY .... SyntheticReplacementKey'
+        row = result(summary_before=before, summary_after=after, key_check='불일치')
+        app = object.__new__(WipsApp)
+        app.table = SimpleNamespace(selection=lambda: ('0',))
+        app.results, app.root = [row], None
+        with patch('wec_wips.gui.messagebox.showinfo') as dialog:
+            app._result_details()
+        with tempfile.TemporaryDirectory() as d:
+            direct = Path(d) / 'direct.csv'
+            export_results(direct, [row])
+            bundle = write_report_bundle(d, [row])
+            single = export_ap_txt(Path(d) / 'single.txt', row)
+            group = export_ap_txts(d, [row])
+            paths = [direct, bundle / 'report.html', bundle / 'results.csv', single,
+                     group / 'details' / '192.0.2.10.txt']
+            outputs = [dialog.call_args.args[1]] + [p.read_text('utf-8-sig') for p in paths]
+            for index, text in enumerate(outputs):
+                with self.subTest(output=index):
+                    self.assertNotIn('SyntheticPreviousKey', text)
+                    self.assertNotIn('SyntheticReplacementKey', text)
+                    self.assertGreaterEqual(text.count('[MASKED]'), 2)
+                    self.assertIn('198.51.100.21', text)
+                    self.assertIn('불일치', text)
+        self.assertEqual((row.summary_before, row.summary_after), (before, after))
 
     def test_device_masked_value_cannot_be_reconstructed(self):
         from wec_wips.reports import report_rows
         row=result(summary_before='wips server ip : 198.51.100.20\nwips sharedkey : ********')
         text=report_rows([row])[0]['summary_before']
         self.assertNotIn('DemoKey',text)
-        self.assertIn('********',text)
+        self.assertIn('[MASKED]',text)
 
     def test_raw_key_control_and_oversize_values_not_exported(self):
         from wec_wips.reports import report_rows

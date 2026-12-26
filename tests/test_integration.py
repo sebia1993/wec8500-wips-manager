@@ -353,7 +353,7 @@ class TelnetIntegrationTests(unittest.TestCase):
         self.assertEqual(results[0].status, '확인불가')
         self.assertEqual(len([line for _, line in commands if line.startswith('config ')]), 1)
 
-    def test_exports_include_queried_wips_keys_but_not_login_credentials(self):
+    def test_exports_omit_queried_wips_keys_and_login_credentials(self):
         results, _, events, confirmations, csv = self._run_job(
             scenario='first_host_key', auto_accept_ap_host_key=False)
         self.assertEqual(results[0].status, '변경확인')
@@ -363,8 +363,8 @@ class TelnetIntegrationTests(unittest.TestCase):
             self.assertNotIn(secret, diagnostic_data)
         for secret in ('ControllerIntegrationSecret', 'APIntegrationSecret'):
             self.assertNotIn(secret, csv)
-        self.assertIn('wips sharedkey : OldIntegrationKey', csv)
-        self.assertIn('wips sharedkey : NewIntegrationKey', csv)
+        self.assertGreaterEqual(csv.count('wips sharedkey : [MASKED]'), 2)
+        self.assertNotIn('IntegrationKey', csv)
 
     def test_wrong_controller_password_then_relogin_stops_without_retry(self):
         results, commands, _, _, _ = self._run_job(controller_password='WrongControllerSecret')

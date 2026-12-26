@@ -316,7 +316,7 @@ class WipsApp:
         self.progress.grid(row=1, column=0, sticky="ew")
         self.log = tk.Text(footer, height=3, wrap="word", state="disabled", relief="flat", bg="#e2e9f2", fg="#28445e", font=("Malgun Gothic", 9))
         self.log.grid(row=2, column=0, sticky="ew", pady=(5, 0))
-        ttk.Label(footer, text="컨트롤러는 Telnet, AP는 SSH로 접속합니다. 조회된 WIPS 공유키는 AP 상세와 보고서에 원문으로 표시됩니다.", style="Hint.TLabel", wraplength=880, justify="left").grid(row=3, column=0, sticky="w", pady=(4, 0))
+        ttk.Label(footer, text="컨트롤러는 Telnet, AP는 SSH로 접속합니다. AP 상세와 보고서에서 WIPS 공유키는 [MASKED]로 표시됩니다.", style="Hint.TLabel", wraplength=880, justify="left").grid(row=3, column=0, sticky="w", pady=(4, 0))
 
     def _mode_changed(self, *_):
         self.mode_label.set("DEMO · 네트워크 연결 없음" if self.demo.get() else "실제 장비 작업 · 입력한 대상에 접속")
@@ -766,8 +766,9 @@ class WipsApp:
                    f"컨트롤러 복귀: {item.controller_return or '-'}\n"
                    f"시도: {getattr(item, 'attempts', 1)} / 단계: {getattr(item, 'stage', '') or '-'}\n"
                    f"오류 코드: {getattr(item, 'error_code', '') or '-'}\n\n{item.message}")
-        before = getattr(item, 'summary_before', '')
-        after = getattr(item, 'summary_after', '')
+        from .core import masked_summary
+        before = masked_summary(getattr(item, 'summary_before', ''))
+        after = masked_summary(getattr(item, 'summary_after', ''))
         if before:
             details += f'\n\n[최초/조회 설정]\n{before}'
         if after:

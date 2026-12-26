@@ -277,6 +277,16 @@ class Result:
     observed_at: str = ''
 
 
+def masked_summary(value: str) -> str:
+    """Rebuild display/export summaries, including results created by older versions."""
+    return safe_summary_text(value) if isinstance(value, str) and value else ''
+
+
+def _csv_value(result: Result, name: str):
+    value = getattr(result, name)
+    return masked_summary(value) if name in ('summary_before', 'summary_after') else value
+
+
 def _safe_cell(value) -> str:
     text = str(value)
     return "'" + text if text.startswith(('=', '+', '-', '@', '\t', '\r', '\n')) else text
@@ -293,7 +303,7 @@ def export_results(path: str | Path, results: list[Result]) -> None:
             writer = csv.DictWriter(handle, fieldnames=names)
             writer.writeheader()
             for result in results:
-                writer.writerow({n: _safe_cell(getattr(result, n)) for n in names})
+                writer.writerow({n: _safe_cell(_csv_value(result, n)) for n in names})
         os.replace(temporary, target)
     finally:
         if temporary.exists():
@@ -621,7 +631,7 @@ class Runner:
         if mode == 'inspect':
             result.after_ip, result.after_nat = before.server_ip, before.nat or ''
             result.status = '조회완료'
-            result.message = '현재 설정 조회 완료. 공유키는 장비가 반환한 값으로 표시합니다.'
+            result.message = '현재 설정 조회 완료. 공유키 값은 표시하지 않습니다.'
             return
         expected_nat = ((result.expected_nat or None) if ambiguous
                         else (before.nat if cfg.nat_mode == 'keep' else cfg.nat_mode))
@@ -682,7 +692,7 @@ class Runner:
         cfg = self.config
         secrets = (cfg.controller_password, cfg.ap_password, cfg.shared_key)
         safe = _safe_summary_fields(response, secrets)
-        text = safe_summary_text(response, secrets, reveal_shared_key=True)
+        text = safe_summary_text(response, secrets)
         if after:
             result.summary_after = text
             result.after_ip, result.after_nat = safe.get('server_ip', ''), safe.get('nat', '')

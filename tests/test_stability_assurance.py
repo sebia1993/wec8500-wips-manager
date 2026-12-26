@@ -95,7 +95,7 @@ class JournalPersistenceAssuranceTests(unittest.TestCase):
             journals, rows = self.run_job(folder, patch('csv.DictWriter.writerow', new=fail_result))
             self.assertEqual(len(failures), 1)
             self.assertIn('[MASKED]', failures[0]['summary_before'])
-            self.assertIn('DemoOldKey', rows[0].summary_before)
+            self.assertNotIn('DemoOldKey', rows[0].summary_before)
             stored = '\n'.join(path.read_text('utf-8-sig')
                                for path in journals[0].directory.iterdir() if path.is_file())
             for secret in ('SYNTHETIC_CTL_PASSWORD', 'SYNTHETIC_AP_PASSWORD', 'DemoOldKey'):
