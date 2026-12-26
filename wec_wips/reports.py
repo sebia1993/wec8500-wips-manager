@@ -14,7 +14,7 @@ from dataclasses import fields
 from datetime import datetime
 from pathlib import Path
 
-from .core import GOOD_STATUSES, Result, export_results
+from .core import GOOD_STATUSES, Result, export_results, masked_summary
 
 _FIELDS = (
     'time', 'ap_ip', 'hostname', 'hostname_source', 'observed_at', 'status', 'target_ip', 'after_ip', 'before_ip', 'before_nat',
@@ -45,11 +45,6 @@ def _number(value, maximum=100000000):
     return 0
 
 
-def _summary(value):
-    from .core import safe_summary_text
-    return safe_summary_text(value, reveal_shared_key=True) if isinstance(value, str) and value else ''
-
-
 def report_rows(results):
     """A JSON-safe, fixed schema; dynamic attributes and credentials are ignored."""
     rows = []
@@ -66,7 +61,7 @@ def report_rows(results):
             elif name in ('attempts', 'duration_seconds'):
                 row[name] = _number(value)
             elif name in ('summary_before', 'summary_after'):
-                row[name] = _summary(value)
+                row[name] = masked_summary(value)
             elif name in ('before_nat', 'after_nat', 'expected_nat'):
                 row[name] = value if value in ('1', '2') else ''
             elif name == 'wips_mode':
@@ -167,11 +162,11 @@ def _detail_text(row):
         ('단계', row['stage']), ('오류 코드', row['error_code']),
         ('경과 시간(초)', row['duration_seconds']), ('설명', row['message']),
     ]
-    text = ['WEC8500 WIPS AP 상세 결과', '조회 항목 정리본 (장비가 반환한 WIPS 공유키 포함)', '']
+    text = ['WEC8500 WIPS AP 상세 결과', '조회 항목 정리본 (WIPS 공유키 마스킹)', '']
     text.extend(f'{name}: {value if value != "" else "-"}' for name, value in labels)
     text.extend(('', '[최초/조회 전 설정]', row['summary_before'] or '수집된 항목 없음',
                  '', '[변경 후/복구 조회 설정]', row['summary_after'] or '수집된 항목 없음',
-                 '', 'WIPS 공유키는 장비가 반환한 값으로 표시합니다. 장비가 가린 값은 복원할 수 없습니다.',
+                 '', 'WIPS 공유키의 원문은 기록하지 않습니다.',
                  '로그인 정보·장비 응답 원문·미인식 항목은 저장하지 않습니다.',
                  '이 보고서는 설정 조회 결과이며 WIPS 서버 연결·인증 상태 확인이 아닙니다.', ''))
     return '\n'.join(text)

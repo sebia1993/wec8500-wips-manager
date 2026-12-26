@@ -33,7 +33,7 @@ class HostnameReportIntegrationTests(unittest.TestCase):
             self.assertEqual(len(list((details / 'details').glob('*.txt'))), 1)
             txt = (details / 'details/192.0.2.11.txt').read_text('utf-8-sig')
             self.assertIn('LAB-AP11', txt)
-            self.assertIn('wips sharedkey : OldIntegrationKey', txt)
+            self.assertIn('wips sharedkey : [MASKED]', txt)
 
 
 if __name__ == '__main__': unittest.main()
