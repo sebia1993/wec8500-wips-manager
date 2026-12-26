@@ -1,0 +1,92 @@
+name: WEC Windows 1.5.2
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Check Windows profile, DPAPI and file locks using synthetic settings
+        run: python tests/windows_profile_check.py
+      - name: Check masked reports and stored exports
+        run: python -m unittest discover -s tests -p test_reports.py -v
+      - name: Build Windows x64 application
+        run: |
+          python -m pip install pyinstaller==6.16.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m PyInstaller --clean --onefile --windowed --name WEC8500_WIPS_Manager_v1.5.2_Win11_x64 --paths . --add-data "wec_wips/report_template.html:wec_wips" packaging/launcher.py
+      - name: Verify the bundled report template, GUI and portable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $name = 'WEC8500_WIPS_Manager_v1.5.2_Win11_x64'
+          $exe = (Resolve-Path "dist/$name.exe").Path
+          $entries = pyi-archive_viewer -l $exe
+          if ($LASTEXITCODE -or -not ($entries -match 'report_template.html')) { throw 'Missing HTML report template.' }
+          New-Item -ItemType Directory -Path out | Out-Null
+          Compress-Archive -Path $exe -DestinationPath "out/$name.zip"
+          $test = Join-Path $env:RUNNER_TEMP '모의 검증'
+          Expand-Archive "out/$name.zip" -DestinationPath $test
+          $copy = Join-Path $test "$name.exe"
+          if ((Get-FileHash $copy).Hash -ne (Get-FileHash $exe).Hash) { throw 'Packaged EXE mismatch.' }
+          $proc = Start-Process -FilePath $copy -ArgumentList '--demo' -PassThru
+          try {
+            $deadline = [datetime]::UtcNow.AddSeconds(75)
+            do {
+              Start-Sleep -Milliseconds 500
+              if ($proc.HasExited) { throw 'Application exited before the demo opened.' }
+              $window = Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like 'WEC8500 WIPS Manager v1.5.2*' -and $_.Responding }
+            } until ($window -or [datetime]::UtcNow -ge $deadline)
+            if (-not $window) { throw 'Demo window not ready.' }
+            Write-Host 'Packaged demo GUI responded.'
+          } finally {
+            if (-not $proc.HasExited) { taskkill.exe /PID $proc.Id /T /F | Out-Null }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wec-win-x64
+          path: out/*.zip
+          if-no-files-found: error
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, '[wec-release] v1.5.2 ')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: wec-win-x64
+          path: dist
+      - name: Publish the verified ZIP at this main commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file=dist/WEC8500_WIPS_Manager_v1.5.2_Win11_x64.zip
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v1.5.2" --jq 'map(select(.ref=="refs/tags/v1.5.2")) | length')" = 0
+          unzip -t "$file"
+          cp RELEASE_NOTES_v1.5.2.md "$RUNNER_TEMP/notes.md"
+          printf '\n- ZIP SHA-256 `%s`\n- 소스 커밋 `%s`\n' "$(sha256sum "$file" | cut -d' ' -f1)" "$GITHUB_SHA" >> "$RUNNER_TEMP/notes.md"
+          gh release create v1.5.2 "$file" --target "$GITHUB_SHA" --title 'WEC8500 WIPS Manager v1.5.2' --notes-file "$RUNNER_TEMP/notes.md" --latest

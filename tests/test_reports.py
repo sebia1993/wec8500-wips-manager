@@ -196,7 +196,7 @@ class ReportTests(unittest.TestCase):
             document=(folder/'report.html').read_text('utf-8')
             data=payload(document)
             self.assertNotIn(key,data['rows'][0]['summary_before'])
-            self.assertEqual(data['version'],'1.5.1')
+            self.assertEqual(data['version'],'1.5.2')
             self.assertNotIn('<key>',document)
             with (folder/'results.csv').open(encoding='utf-8-sig') as f: csvrow=next(csv.DictReader(f))
             self.assertNotIn(key,csvrow['summary_before'])
