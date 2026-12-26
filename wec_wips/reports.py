@@ -103,7 +103,7 @@ def render_html(results, title='WIPS AP 조회 보고서'):
     counts = dict(total=len(rows), match=0, mismatch=0, failed=0, unexecuted=0, unknown=0)
     for row in rows:
         counts[row['category']] += 1
-    data = {'version': '1.5.1', 'generated_at': datetime.now().astimezone().isoformat(timespec='seconds'),
+    data = {'version': '1.5.2', 'generated_at': datetime.now().astimezone().isoformat(timespec='seconds'),
             'title': title, 'rows': rows, 'counts': counts}
     template = Path(__file__).with_name('report_template.html').read_text(encoding='utf-8')
     if '__REPORT_DATA__' not in template or '__REPORT_TITLE__' not in template:

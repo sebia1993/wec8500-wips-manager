@@ -9,7 +9,9 @@ from __future__ import annotations
 import csv
 import ipaddress
 import math
+import os
 import re
+import tempfile
 import threading
 import time
 from dataclasses import dataclass, field, fields, replace
@@ -138,11 +140,13 @@ class Summary:
 def parse_summary(text: str) -> Summary:
     """Parse named fields only: never match an IP from a command echo/banner."""
     clean = ANSI.sub('', text).replace('\r', '')
-    names = {'server_ip': r'wips\s+server\s+ip', 'nat': r'wips\s+nat',
-             'shared_key': r'wips\s+sharedkey', 'mode': r'wips\s+mode'}
+    names = {'server_ip': r'wips[ \t]+server[ \t]+ip', 'nat': r'wips[ \t]+nat',
+             'shared_key': r'wips[ \t]+sharedkey', 'mode': r'wips[ \t]+mode'}
     parsed = {}
     for name, label in names.items():
-        matches = re.findall(r'^\s*' + label + r'(?:\s*[:=]\s*|\s+\.{2,}\s*|\s+)(.*?)\s*$',
+        # A blank field must never consume the next line as its value.
+        matches = re.findall(r'^[ \t]*' + label
+                             + r'(?:[ \t]*[:=][ \t]*|[ \t]+\.{2,}[ \t]*|[ \t]+)(.*?)[ \t]*$',
                              clean, re.I | re.M)
         if len(matches) > 1:
             raise ValueError('조회 결과에 중복 항목이 있어 해석할 수 없습니다.')
@@ -290,11 +294,20 @@ def _safe_cell(value) -> str:
 
 def export_results(path: str | Path, results: list[Result]) -> None:
     names = [f.name for f in fields(Result)]
-    with Path(path).open('w', encoding='utf-8-sig', newline='') as handle:
-        writer = csv.DictWriter(handle, fieldnames=names)
-        writer.writeheader()
-        for result in results:
-            writer.writerow({n: _safe_cell(_csv_value(result, n)) for n in names})
+    target = Path(path)
+    # Stage beside the destination: a failed write must not truncate a prior export.
+    fd, name = tempfile.mkstemp(prefix='.wips-results-', suffix='.tmp', dir=target.parent)
+    temporary = Path(name)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8-sig', newline='') as handle:
+            writer = csv.DictWriter(handle, fieldnames=names)
+            writer.writeheader()
+            for result in results:
+                writer.writerow({n: _safe_cell(_csv_value(result, n)) for n in names})
+        os.replace(temporary, target)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
 
 
 class DemoSession:
